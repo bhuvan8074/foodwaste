@@ -1233,22 +1233,32 @@ export async function markDonationCompletedByProviderInCloud(
   const notifId = `doncomp_${donation.id}_${ts}_p`;
   const acceptorLabel = donation.ashramName || donation.acceptorContactName || 'Acceptor';
 
+  // Step 1: Mark the donation as Picked Up first
   try {
-    const batch = writeBatch(db);
-    batch.update(doc(db, 'donations', donation.id), {
+    await updateDoc(doc(db, 'donations', donation.id), {
       status: DonationOfferStatus.PICKED_UP,
       updatedAt: serverTimestamp(),
     });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, donationPath);
+  }
 
-    if (donation.reportId && VALID_ID_REGEX.test(donation.reportId)) {
-      batch.update(doc(db, 'users', providerUid, 'reports', donation.reportId), {
+  // Step 2: Update the linked food report status (non-blocking if report was already completed/removed)
+  if (donation.reportId && VALID_ID_REGEX.test(donation.reportId)) {
+    try {
+      await updateDoc(doc(db, 'users', providerUid, 'reports', donation.reportId), {
         status: WasteStatus.DONATED,
         donationId: donation.id,
         updatedAt: serverTimestamp(),
       });
+    } catch (reportErr) {
+      console.warn('Could not sync linked report status to Donated:', reportErr);
     }
+  }
 
-    batch.set(doc(db, 'users', providerUid, 'notifications', notifId), {
+  // Step 3: Notify provider and claiming acceptor (non-blocking)
+  try {
+    await setDoc(doc(db, 'users', providerUid, 'notifications', notifId), {
       userId: providerUid,
       type: NotificationType.IMPACT_MILESTONE,
       title: clampString(`Marked picked up: ${donation.foodName}`, 140),
@@ -1259,13 +1269,10 @@ export async function markDonationCompletedByProviderInCloud(
       read: false,
       createdAt: serverTimestamp(),
     });
-
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, donationPath);
+  } catch (notifErr) {
+    console.warn('Could not save pickup confirmation notification for provider:', notifErr);
   }
 
-  // Send confirmation notification to the claiming acceptor without blocking handover completion
   if (donation.ashramId && VALID_ID_REGEX.test(donation.ashramId)) {
     try {
       await setDoc(
@@ -1449,8 +1456,7 @@ export async function releaseDonationClaimInCloud(
   const itemSummary = describeFoodItemForNotification(donation);
 
   try {
-    const batch = writeBatch(db);
-    batch.update(doc(db, 'donations', donation.id), {
+    await updateDoc(doc(db, 'donations', donation.id), {
       status: DonationOfferStatus.AVAILABLE,
       ashramId: '',
       ashramName: '',
@@ -1460,8 +1466,12 @@ export async function releaseDonationClaimInCloud(
       acceptorNotes: '',
       updatedAt: serverTimestamp(),
     });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, donationPath);
+  }
 
-    batch.set(doc(db, 'users', ashramUser.id, 'notifications', ashramNotifId), {
+  try {
+    await setDoc(doc(db, 'users', ashramUser.id, 'notifications', ashramNotifId), {
       userId: ashramUser.id,
       type: NotificationType.REMINDER,
       title: clampString(`Pickup released: ${donation.foodName}`, 140),
@@ -1472,10 +1482,8 @@ export async function releaseDonationClaimInCloud(
       read: false,
       createdAt: serverTimestamp(),
     });
-
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, donationPath);
+  } catch (notifErr) {
+    console.warn('Could not save pickup release notification:', notifErr);
   }
 }
 
@@ -1487,21 +1495,24 @@ export async function cancelDonationInCloud(
   const donationPath = `donations/${donation.id}`;
 
   try {
-    const batch = writeBatch(db);
-    batch.update(doc(db, 'donations', donation.id), {
+    await updateDoc(doc(db, 'donations', donation.id), {
       status: DonationOfferStatus.CANCELLED,
       updatedAt: serverTimestamp(),
     });
-    if (donation.reportId && VALID_ID_REGEX.test(donation.reportId)) {
-      batch.update(doc(db, 'users', providerUid, 'reports', donation.reportId), {
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, donationPath);
+  }
+
+  if (donation.reportId && VALID_ID_REGEX.test(donation.reportId)) {
+    try {
+      await updateDoc(doc(db, 'users', providerUid, 'reports', donation.reportId), {
         status: WasteStatus.REPORTED,
         donationId: '',
         updatedAt: serverTimestamp(),
       });
+    } catch (reportErr) {
+      console.warn('Could not clear donationId on original report:', reportErr);
     }
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, donationPath);
   }
 }
 

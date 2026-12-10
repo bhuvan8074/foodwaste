@@ -42,12 +42,12 @@ service cloud.firestore {
 
     function isValidImageString(val) {
       return val is string
-        && val.size() <= 180000
+        && val.size() <= 200000
         && (
           val == ''
-          || val.matches('^https://.*')
-          || val.matches('^http://.*')
-          || val.matches('^data:image/(jpeg|jpg|png|webp);base64,.*')
+          || (val.size() >= 8 && val[0:8] == 'https://')
+          || (val.size() >= 7 && val[0:7] == 'http://')
+          || (val.size() >= 22 && val[0:11] == 'data:image/')
         );
     }
 
@@ -208,7 +208,7 @@ service cloud.firestore {
         && data.foodName.size() <= 120
         && isValidFoodCategory(data.category)
         && (!('foodTerm' in data) || (data.foodTerm is string && data.foodTerm in ['short_term', 'long_term']))
-        && (!('actionMode' in data) || (data.actionMode is string && data.actionMode in ['Track', 'Remind']))
+        && (!('actionMode' in data) || (data.actionMode is string && data.actionMode in ['Track', 'Remind', 'Donate']))
         && (!('preparedTime' in data) || isValidPreparedTime(data.preparedTime))
         && (!('preparedDate' in data) || isOptionalDate(data.preparedDate))
         && (!('expiresAtMs' in data) || (data.expiresAtMs is number && data.expiresAtMs >= 0))
@@ -563,6 +563,7 @@ service cloud.firestore {
           && isValidId(userId)
           && isValidId(reportId)
           && isValidReport(incoming(), userId)
+          && (!('actionMode' in incoming()) || incoming().actionMode in ['Track', 'Remind'])
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
           && parentUserExists(userId);

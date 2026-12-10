@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, Leaf, Loader2 } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Leaf, Loader2, X } from 'lucide-react';
 import { onAuthStateChanged, User as FirebaseAuthUser } from 'firebase/auth';
 import { auth } from './firebase';
 import {
@@ -164,11 +164,30 @@ export default function App() {
   const [donationConfirmation, setDonationConfirmation] =
     useState<DonationConfirmationInfo | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [fatalError, setFatalError] = useState<Error | null>(null);
 
   if (fatalError) {
     throw fatalError;
   }
+
+  const formatActionError = useCallback((err: unknown, fallback: string): string => {
+    let raw = err instanceof Error ? err.message : fallback;
+    try {
+      const parsed = JSON.parse(raw) as {
+        error?: string;
+        operationType?: string;
+        path?: string | null;
+      };
+      if (parsed?.error) {
+        const pathInfo = parsed.path ? ` [${parsed.path}]` : '';
+        raw = `${parsed.error}${pathInfo}`;
+      }
+    } catch {
+      // Plain text message
+    }
+    return raw || fallback;
+  }, []);
 
   const navigate = useCallback((nextRoute: AppRoute, replace = false) => {
     const targetHash = `#/${nextRoute}`;
@@ -549,21 +568,23 @@ export default function App() {
 
   const handleMarkDonatedByProvider = async (donation: DonationOffer) => {
     if (!firebaseUser) return;
+    setActionError(null);
     try {
       await markDonationCompletedByProviderInCloud(firebaseUser.uid, donation);
       setToastMessage(`${donation.foodName} marked as Picked Up!`);
     } catch (err) {
-      setFatalError(err instanceof Error ? err : new Error(String(err)));
+      setActionError(formatActionError(err, 'Could not mark donation as Picked Up.'));
     }
   };
 
   const handleCancelDonation = async (donation: DonationOffer) => {
     if (!firebaseUser) return;
+    setActionError(null);
     try {
       await cancelDonationInCloud(firebaseUser.uid, donation);
       setToastMessage(`Cancelled donation request for ${donation.foodName}`);
     } catch (err) {
-      setFatalError(err instanceof Error ? err : new Error(String(err)));
+      setActionError(formatActionError(err, 'Could not cancel donation request.'));
     }
   };
 
@@ -572,41 +593,34 @@ export default function App() {
     details: AcceptorClaimDetails
   ) => {
     if (!currentUser) return;
+    setActionError(null);
     try {
       await claimDonationInCloud(currentUser, donation, details);
       setToastMessage(`Accepted ${donation.foodName} — your details were sent to the provider`);
     } catch (err) {
-      let readable =
-        err instanceof Error ? err.message : 'Could not accept donation. Please try again.';
-      try {
-        const parsed = JSON.parse(readable) as { error?: string };
-        if (parsed?.error) {
-          readable = parsed.error;
-        }
-      } catch {
-        // Already plain text
-      }
-      throw new Error(readable);
+      throw new Error(formatActionError(err, 'Could not accept donation. Please try again.'));
     }
   };
 
   const handleMarkPickedUp = async (donation: DonationOffer) => {
     if (!currentUser) return;
+    setActionError(null);
     try {
       await markDonationPickedUpInCloud(currentUser, donation);
       setToastMessage(`Marked ${donation.foodName} as Picked Up!`);
     } catch (err) {
-      setFatalError(err instanceof Error ? err : new Error(String(err)));
+      setActionError(formatActionError(err, 'Could not mark donation as Picked Up.'));
     }
   };
 
   const handleReleaseDonation = async (donation: DonationOffer) => {
     if (!currentUser) return;
+    setActionError(null);
     try {
       await releaseDonationClaimInCloud(currentUser, donation);
       setToastMessage(`Released ${donation.foodName} back to Available pool`);
     } catch (err) {
-      setFatalError(err instanceof Error ? err : new Error(String(err)));
+      setActionError(formatActionError(err, 'Could not release donation claim.'));
     }
   };
 
@@ -880,8 +894,27 @@ export default function App() {
         )}
       </main>
 
+      {/* Action Error Banner */}
+      {actionError && (
+        <div
+          role="alert"
+          className="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 px-4 py-3 rounded-2xl bg-rose-700 text-white text-xs sm:text-sm font-medium shadow-xl flex items-center gap-2.5 max-w-[92vw]"
+        >
+          <AlertTriangle className="w-4 h-4 shrink-0" />
+          <span className="break-words">{actionError}</span>
+          <button
+            type="button"
+            onClick={() => setActionError(null)}
+            aria-label="Dismiss error"
+            className="p-1 rounded-lg hover:bg-rose-800 shrink-0"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       {/* Transient Confirmation Toast */}
-      {toastMessage && (
+      {toastMessage && !actionError && (
         <div
           role="status"
           aria-live="polite"
