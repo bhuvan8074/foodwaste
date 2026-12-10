@@ -1,0 +1,479 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Private user account profile (Food Provider or Ashram) and app preferences.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "role": {
+          "type": "string",
+          "description": "Account role separating Food Providers and Ashrams",
+          "enum": ["provider", "ashram"]
+        },
+        "name": {
+          "type": "string",
+          "description": "Display name of the provider or coordinator",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "organizationName": {
+          "type": "string",
+          "description": "Optional Ashram, shelter, or kitchen organization name",
+          "maxLength": 120
+        },
+        "phone": {
+          "type": "string",
+          "description": "Optional contact phone number (PII)",
+          "maxLength": 32
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Email address of the user (PII)",
+          "maxLength": 254
+        },
+        "location": {
+          "type": "string",
+          "description": "City, address, or default kitchen location",
+          "maxLength": 120
+        },
+        "avatarUrl": {
+          "type": "string",
+          "description": "Profile picture URL or compressed data URL",
+          "maxLength": 180000
+        },
+        "displayUnit": {
+          "type": "string",
+          "description": "Preferred weight unit for dashboard summaries",
+          "enum": ["kg", "lbs"]
+        },
+        "theme": {
+          "type": "string",
+          "description": "Preferred color theme",
+          "enum": ["light", "dark"]
+        },
+        "dailyReminder": {
+          "type": "boolean",
+          "description": "Whether daily reminders are enabled"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was created"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was last updated"
+        }
+      },
+      "required": [
+        "uid",
+        "name",
+        "email",
+        "location",
+        "avatarUrl",
+        "displayUnit",
+        "theme",
+        "dailyReminder",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "FoodWasteReport": {
+      "title": "FoodWasteReport",
+      "description": "A short-term or long-term food entry owned by a Food Provider with type-specific fields.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "foodName": {
+          "type": "string",
+          "description": "Name of the food item",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "category": {
+          "type": "string",
+          "description": "Food category",
+          "enum": [
+            "Catering Food",
+            "Cooked Food",
+            "Hotel Food",
+            "Milk",
+            "Bakery",
+            "Vegetables",
+            "Fruits",
+            "Rice",
+            "Wheat",
+            "Grains",
+            "Pulses",
+            "Packaged Food",
+            "Oil & Spices",
+            "Dairy",
+            "Bread",
+            "Meat",
+            "Other"
+          ]
+        },
+        "foodTerm": {
+          "type": "string",
+          "description": "Shelf-life classification: short_term or long_term",
+          "enum": ["short_term", "long_term"]
+        },
+        "actionMode": {
+          "type": "string",
+          "description": "Initial action chosen by user: Track or Remind",
+          "enum": ["Track", "Remind"]
+        },
+        "preparedTime": {
+          "type": "string",
+          "description": "Short-term prepared time slot",
+          "enum": ["", "Morning", "Afternoon", "Evening"]
+        },
+        "preparedDate": {
+          "type": "string",
+          "description": "Short-term prepared date in YYYY-MM-DD format or empty string",
+          "maxLength": 10,
+          "pattern": "^$|^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "expiresAtMs": {
+          "type": "number",
+          "description": "Computed Unix ms expiry timestamp for short-term food (0 for long-term)"
+        },
+        "quantity": {
+          "type": "number",
+          "description": "Quantity for long-term food (0 for short-term where quantity is not collected)"
+        },
+        "unit": {
+          "type": "string",
+          "description": "Unit of measurement",
+          "enum": ["kg", "g", "lbs", "portions", "liters", "packets", "bags"]
+        },
+        "date": {
+          "type": "string",
+          "description": "Entry date in YYYY-MM-DD format",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "mfgDate": {
+          "type": "string",
+          "description": "Long-term manufactured date in YYYY-MM-DD format or empty string",
+          "maxLength": 10,
+          "pattern": "^$|^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "expiryDate": {
+          "type": "string",
+          "description": "Long-term expiry date in YYYY-MM-DD format or empty string",
+          "maxLength": 10,
+          "pattern": "^$|^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "location": {
+          "type": "string",
+          "description": "Optional kitchen or storage location",
+          "maxLength": 120
+        },
+        "reason": {
+          "type": "string",
+          "description": "Legacy classification field",
+          "enum": ["Expired", "Excess Food", "Spoiled", "Overcooked", "Leftover", "Other"]
+        },
+        "description": {
+          "type": "string",
+          "description": "Optional notes",
+          "maxLength": 1000
+        },
+        "imageUrl": {
+          "type": "string",
+          "description": "Firebase Storage download URL or compressed JPEG data URL",
+          "maxLength": 180000
+        },
+        "status": {
+          "type": "string",
+          "description": "Current workflow status of the food item",
+          "enum": ["Reported", "Collected", "Donated", "Recycled", "Completed", "Consumed", "Wasted"]
+        },
+        "donationId": {
+          "type": "string",
+          "description": "Optional linked DonationOffer document ID",
+          "maxLength": 128
+        },
+        "donationDestination": {
+          "type": "string",
+          "description": "Optional linked donation destination summary",
+          "maxLength": 140
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the entry was submitted"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the entry was last updated"
+        }
+      },
+      "required": [
+        "userId",
+        "foodName",
+        "category",
+        "quantity",
+        "unit",
+        "date",
+        "location",
+        "reason",
+        "description",
+        "imageUrl",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DonationOffer": {
+      "title": "DonationOffer",
+      "description": "Food donation linked to a tracked food record with mandatory pickup address and contact number.",
+      "type": "object",
+      "properties": {
+        "providerId": {
+          "type": "string",
+          "description": "Food Provider Firebase Auth UID",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "providerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "contactPhone": {
+          "type": "string",
+          "description": "Mandatory donor contact phone number",
+          "minLength": 7,
+          "maxLength": 32
+        },
+        "reportId": {
+          "type": "string",
+          "description": "Original tracked food report document ID",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "foodName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "Catering Food",
+            "Cooked Food",
+            "Hotel Food",
+            "Milk",
+            "Bakery",
+            "Vegetables",
+            "Fruits",
+            "Rice",
+            "Wheat",
+            "Grains",
+            "Pulses",
+            "Packaged Food",
+            "Oil & Spices",
+            "Dairy",
+            "Bread",
+            "Meat",
+            "Other"
+          ]
+        },
+        "foodTerm": {
+          "type": "string",
+          "enum": ["short_term", "long_term"]
+        },
+        "preparedTime": {
+          "type": "string",
+          "enum": ["", "Morning", "Afternoon", "Evening"]
+        },
+        "preparedDate": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^$|^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "expiresAtMs": {
+          "type": "number"
+        },
+        "quantity": {
+          "type": "number"
+        },
+        "unit": {
+          "type": "string",
+          "enum": ["kg", "g", "lbs", "portions", "liters", "packets", "bags"]
+        },
+        "mfgDate": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^$|^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "expiryDate": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^$|^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "destinationType": {
+          "type": "string",
+          "enum": ["Ashram", "Orphanage", "Charitable Organization"]
+        },
+        "destinationName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "pickupLocation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 180000
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Available", "Claimed", "Picked Up", "Cancelled"]
+        },
+        "ashramId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "ashramName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "providerId",
+        "providerName",
+        "contactPhone",
+        "reportId",
+        "foodName",
+        "category",
+        "foodTerm",
+        "quantity",
+        "unit",
+        "mfgDate",
+        "expiryDate",
+        "pickupLocation",
+        "notes",
+        "imageUrl",
+        "status",
+        "ashramId",
+        "ashramName",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "User notification triggered by food additions, expiry reminders, or donation events.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Recipient Firebase Auth UID",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderId": {
+          "type": "string",
+          "description": "Optional sender Auth UID for Ashram claim/pickup notifications",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "donationId": {
+          "type": "string",
+          "description": "Optional linked DonationOffer document ID",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "type": {
+          "type": "string",
+          "description": "Semantic notification category",
+          "enum": [
+            "report_submitted",
+            "donation_recorded",
+            "impact_milestone",
+            "weekly_summary",
+            "reminder",
+            "expiry_reminder"
+          ]
+        },
+        "title": {
+          "type": "string",
+          "description": "Short notification headline",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "message": {
+          "type": "string",
+          "description": "Notification body text",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "read": {
+          "type": "boolean",
+          "description": "Whether the notification has been read by the user"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the notification was created"
+        }
+      },
+      "required": ["userId", "type", "title", "message", "read", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Private user profile and settings document, readable and writable strictly by the authenticated owner."
+    },
+    "/donations/{donationId}": {
+      "schema": { "$ref": "#/entities/DonationOffer" },
+      "description": "Food donations linked to original tracked food records with mandatory pickup address and contact number."
+    },
+    "/users/{userId}/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/FoodWasteReport" },
+      "description": "Private short-term and long-term food entries belonging strictly to the authenticated Food Provider."
+    },
+    "/users/{userId}/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/AppNotification" },
+      "description": "Private notifications belonging to the user, allowing atomic donation-linked updates from a claiming Ashram."
+    }
+  }
+}

@@ -1,0 +1,180 @@
+/**
+ * Multi-User Security Rules Verification Suite (Phase 0 TDD Reference)
+ * Verifies the "Dirty Dozen" adversarial payloads across Users, Reports, Donations, and Notifications.
+ */
+
+export interface DirtyDozenCase {
+  id: number;
+  name: string;
+  operation: 'get' | 'list' | 'create' | 'update' | 'delete';
+  path: string;
+  auth: { uid: string; email?: string; email_verified?: boolean } | null;
+  payload?: Record<string, unknown>;
+  expected: 'PERMISSION_DENIED';
+  guard: string;
+}
+
+export const DIRTY_DOZEN_PAYLOADS: DirtyDozenCase[] = [
+  {
+    id: 1,
+    name: 'Unauthenticated report read',
+    operation: 'get',
+    path: '/users/userA/reports/rep-1',
+    auth: null,
+    expected: 'PERMISSION_DENIED',
+    guard: 'isOwner(userId)',
+  },
+  {
+    id: 2,
+    name: 'Cross-user PII profile read (User B -> User A)',
+    operation: 'get',
+    path: '/users/userA',
+    auth: { uid: 'userB', email: 'b@example.com', email_verified: true },
+    expected: 'PERMISSION_DENIED',
+    guard: 'isOwner(userId)',
+  },
+  {
+    id: 3,
+    name: 'Cross-user report list scraping (User B -> User A)',
+    operation: 'list',
+    path: '/users/userA/reports',
+    auth: { uid: 'userB', email: 'b@example.com', email_verified: true },
+    expected: 'PERMISSION_DENIED',
+    guard: 'isOwner(userId) && resource.data.userId == request.auth.uid',
+  },
+  {
+    id: 4,
+    name: 'Cross-user donation read/list (User B -> User A)',
+    operation: 'list',
+    path: '/users/userA/donations',
+    auth: { uid: 'userB', email: 'b@example.com', email_verified: true },
+    expected: 'PERMISSION_DENIED',
+    guard: 'isOwner(userId) && resource.data.userId == request.auth.uid',
+  },
+  {
+    id: 5,
+    name: 'Unverified email donation create spoofing',
+    operation: 'create',
+    path: '/users/userA/donations/don-1',
+    auth: { uid: 'userA', email: 'a@example.com', email_verified: false },
+    payload: {
+      userId: 'userA',
+      foodName: 'Bread',
+      quantity: 3,
+      unit: 'kg',
+      receiver: 'City Shelter',
+      date: '2026-11-19',
+      status: 'Scheduled',
+      notes: '',
+    },
+    expected: 'PERMISSION_DENIED',
+    guard: 'isVerifiedOwner(userId)',
+  },
+  {
+    id: 6,
+    name: 'Identity spoofing in donation payload',
+    operation: 'create',
+    path: '/users/userA/donations/don-2',
+    auth: { uid: 'userA', email: 'a@example.com', email_verified: true },
+    payload: {
+      userId: 'userB',
+      foodName: 'Rice',
+      quantity: 2,
+      unit: 'kg',
+      receiver: 'Food Bank',
+      date: '2026-11-19',
+      status: 'Scheduled',
+      notes: '',
+    },
+    expected: 'PERMISSION_DENIED',
+    guard: 'isValidDonation -> data.userId == request.auth.uid',
+  },
+  {
+    id: 7,
+    name: 'Shadow ghost field injection on donation',
+    operation: 'create',
+    path: '/users/userA/donations/don-3',
+    auth: { uid: 'userA', email: 'a@example.com', email_verified: true },
+    payload: {
+      userId: 'userA',
+      foodName: 'Apples',
+      quantity: 4,
+      unit: 'kg',
+      receiver: 'Pantry',
+      date: '2026-11-19',
+      status: 'Scheduled',
+      notes: '',
+      isAdmin: true,
+    },
+    expected: 'PERMISSION_DENIED',
+    guard: 'isValidDonation -> data.keys().hasOnly(...)',
+  },
+  {
+    id: 8,
+    name: 'Orphaned donation write without parent user doc',
+    operation: 'create',
+    path: '/users/ghostUser/donations/don-4',
+    auth: { uid: 'ghostUser', email: 'ghost@example.com', email_verified: true },
+    payload: {
+      userId: 'ghostUser',
+      foodName: 'Apples',
+      quantity: 3,
+      unit: 'kg',
+      receiver: 'Shelter',
+      date: '2026-11-19',
+      status: 'Scheduled',
+      notes: '',
+    },
+    expected: 'PERMISSION_DENIED',
+    guard: 'parentUserExists(userId)',
+  },
+  {
+    id: 9,
+    name: 'ID poisoning with oversized invalid characters',
+    operation: 'create',
+    path: `/users/userA/donations/${'a'.repeat(200)}!@#`,
+    auth: { uid: 'userA', email: 'a@example.com', email_verified: true },
+    payload: { userId: 'userA' },
+    expected: 'PERMISSION_DENIED',
+    guard: 'isValidId(donationId)',
+  },
+  {
+    id: 10,
+    name: 'Value poisoning with negative quantity and oversized notes',
+    operation: 'create',
+    path: '/users/userA/donations/don-5',
+    auth: { uid: 'userA', email: 'a@example.com', email_verified: true },
+    payload: {
+      userId: 'userA',
+      foodName: 'Vegetables',
+      quantity: -10,
+      unit: 'kg',
+      receiver: 'Shelter',
+      date: '2026-11-19',
+      status: 'Scheduled',
+      notes: 'x'.repeat(2000),
+    },
+    expected: 'PERMISSION_DENIED',
+    guard: 'isValidDonation -> quantity > 0 && notes.size() <= 500',
+  },
+  {
+    id: 11,
+    name: 'Terminal state violation on Delivered donation',
+    operation: 'update',
+    path: '/users/userA/donations/don-delivered',
+    auth: { uid: 'userA', email: 'a@example.com', email_verified: true },
+    payload: { status: 'Scheduled' },
+    expected: 'PERMISSION_DENIED',
+    guard: "!(existing().status in ['Delivered', 'Cancelled'])",
+  },
+  {
+    id: 12,
+    name: 'Immutable field tampering during donation status update',
+    operation: 'update',
+    path: '/users/userA/donations/don-1',
+    auth: { uid: 'userA', email: 'a@example.com', email_verified: true },
+    payload: { userId: 'userB', status: 'Delivered' },
+    expected: 'PERMISSION_DENIED',
+    guard: "incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])",
+  },
+];

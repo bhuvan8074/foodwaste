@@ -1,0 +1,6 @@
+{
+  "name": "Food Waste Management System",
+  "description": "A mobile-first Food Waste Management application to record, monitor, donate, and reduce food waste with live dashboard analytics, photo reporting, and status tracking.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
