@@ -367,6 +367,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           <div className="divide-y divide-zinc-100 dark:divide-zinc-800">
             {activeDonations.slice(0, 3).map((d) => {
               const linkedReport = recentReports.find((r) => r.id === d.reportId);
+              const isAccepted = d.status === DonationOfferStatus.CLAIMED;
+              const isPickedUp = d.status === DonationOfferStatus.PICKED_UP;
               return (
                 <button
                   key={d.id}
@@ -382,20 +384,27 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                         : ''}
                     </div>
                     <div className="text-xs text-zinc-500 dark:text-zinc-400 truncate">
-                      {d.pickupLocation}
-                      {d.contactPhone ? ` · ${d.contactPhone}` : ''}
+                      {isAccepted && d.ashramName
+                        ? `Accepted by ${d.ashramName}${d.acceptorPhone ? ` · ${d.acceptorPhone}` : ''}`
+                        : isPickedUp && d.ashramName
+                          ? `Picked up by ${d.ashramName}`
+                          : `${d.pickupLocation}${d.contactPhone ? ` · ${d.contactPhone}` : ''}`}
                     </div>
                   </div>
                   <span
                     className={`text-xs font-semibold whitespace-nowrap shrink-0 ${
-                      d.status === DonationOfferStatus.PICKED_UP
-                        ? 'text-emerald-700 dark:text-emerald-400'
-                        : 'text-amber-700 dark:text-amber-400'
+                      isPickedUp
+                        ? 'text-sky-700 dark:text-sky-400'
+                        : isAccepted
+                          ? 'text-emerald-700 dark:text-emerald-400'
+                          : 'text-amber-700 dark:text-amber-400'
                     }`}
                   >
-                    {d.status === DonationOfferStatus.PICKED_UP
-                      ? DonationTrackingStatus.DONATED
-                      : DonationTrackingStatus.REQUESTED}
+                    {isPickedUp
+                      ? 'Picked Up'
+                      : isAccepted
+                        ? 'Accepted · Mark Pickup'
+                        : DonationTrackingStatus.REQUESTED}
                   </span>
                 </button>
               );

@@ -3,6 +3,7 @@ import { CheckCircle2, Leaf, Loader2 } from 'lucide-react';
 import { onAuthStateChanged, User as FirebaseAuthUser } from 'firebase/auth';
 import { auth } from './firebase';
 import {
+  AcceptorClaimDetails,
   cancelDonationInCloud,
   claimDonationInCloud,
   clearUserCloudDatabase,
@@ -550,7 +551,7 @@ export default function App() {
     if (!firebaseUser) return;
     try {
       await markDonationCompletedByProviderInCloud(firebaseUser.uid, donation);
-      setToastMessage(`${donation.foodName} marked as Donated!`);
+      setToastMessage(`${donation.foodName} marked as Picked Up!`);
     } catch (err) {
       setFatalError(err instanceof Error ? err : new Error(String(err)));
     }
@@ -566,11 +567,14 @@ export default function App() {
     }
   };
 
-  const handleClaimDonation = async (donation: DonationOffer) => {
+  const handleClaimDonation = async (
+    donation: DonationOffer,
+    details: AcceptorClaimDetails
+  ) => {
     if (!currentUser) return;
     try {
-      await claimDonationInCloud(currentUser, donation);
-      setToastMessage(`Claimed ${donation.foodName} — check My Pickups for details`);
+      await claimDonationInCloud(currentUser, donation, details);
+      setToastMessage(`Accepted ${donation.foodName} — your details were sent to the provider`);
     } catch (err) {
       setFatalError(err instanceof Error ? err : new Error(String(err)));
     }

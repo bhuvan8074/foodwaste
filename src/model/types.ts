@@ -220,6 +220,10 @@ export interface DonationOffer {
   status: DonationOfferStatus;
   ashramId: string;
   ashramName: string;
+  acceptorContactName?: string;
+  acceptorPhone?: string;
+  acceptorLocation?: string;
+  acceptorNotes?: string;
   createdAt: number;
   updatedAt: number;
 }

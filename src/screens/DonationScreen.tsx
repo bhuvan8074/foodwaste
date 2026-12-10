@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  Building2,
   CheckCircle2,
   Clock,
   HeartHandshake,
@@ -11,6 +12,7 @@ import {
   Plus,
   Search,
   ShieldAlert,
+  UserCheck,
   X,
 } from 'lucide-react';
 import {
@@ -152,7 +154,11 @@ export const DonationScreen: React.FC<DonationScreenProps> = ({
         d.foodName.toLowerCase().includes(normalizedQuery) ||
         d.category.toLowerCase().includes(normalizedQuery) ||
         d.pickupLocation.toLowerCase().includes(normalizedQuery) ||
-        d.contactPhone.toLowerCase().includes(normalizedQuery)
+        d.contactPhone.toLowerCase().includes(normalizedQuery) ||
+        (d.ashramName || '').toLowerCase().includes(normalizedQuery) ||
+        (d.acceptorContactName || '').toLowerCase().includes(normalizedQuery) ||
+        (d.acceptorPhone || '').toLowerCase().includes(normalizedQuery) ||
+        (d.acceptorLocation || '').toLowerCase().includes(normalizedQuery)
     );
   }, [requestedDonations, normalizedQuery]);
 
@@ -163,7 +169,9 @@ export const DonationScreen: React.FC<DonationScreenProps> = ({
         d.foodName.toLowerCase().includes(normalizedQuery) ||
         d.category.toLowerCase().includes(normalizedQuery) ||
         d.pickupLocation.toLowerCase().includes(normalizedQuery) ||
-        d.contactPhone.toLowerCase().includes(normalizedQuery)
+        d.contactPhone.toLowerCase().includes(normalizedQuery) ||
+        (d.ashramName || '').toLowerCase().includes(normalizedQuery) ||
+        (d.acceptorPhone || '').toLowerCase().includes(normalizedQuery)
     );
   }, [completedDonations, normalizedQuery]);
 
@@ -515,12 +523,17 @@ export const DonationScreen: React.FC<DonationScreenProps> = ({
                 const isShortTerm = donation.foodTerm === FoodTerm.SHORT_TERM;
                 const linkedReport = reportById.get(donation.reportId);
                 const isBusy = busyId === donation.id;
+                const isAccepted = donation.status === DonationOfferStatus.CLAIMED;
                 const CategoryIcon = getCategoryIcon(donation.category);
 
                 return (
                   <article
                     key={donation.id}
-                    className="bg-white dark:bg-zinc-900 rounded-2xl border border-amber-200/90 dark:border-amber-900/70 overflow-hidden flex flex-col justify-between"
+                    className={`bg-white dark:bg-zinc-900 rounded-2xl border overflow-hidden flex flex-col justify-between ${
+                      isAccepted
+                        ? 'border-emerald-300 dark:border-emerald-800'
+                        : 'border-amber-200/90 dark:border-amber-900/70'
+                    }`}
                   >
                     <div
                       onClick={() => linkedReport && onSelectReport(linkedReport)}
@@ -545,8 +558,14 @@ export const DonationScreen: React.FC<DonationScreenProps> = ({
                             <h3 className="font-display font-bold text-[15px] text-zinc-900 dark:text-zinc-50 truncate">
                               {donation.foodName}
                             </h3>
-                            <span className="px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 text-[11px] font-semibold whitespace-nowrap shrink-0">
-                              {DonationTrackingStatus.REQUESTED}
+                            <span
+                              className={`px-2 py-0.5 rounded-md text-[11px] font-semibold whitespace-nowrap shrink-0 ${
+                                isAccepted
+                                  ? 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300'
+                                  : 'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300'
+                              }`}
+                            >
+                              {isAccepted ? 'Accepted' : DonationTrackingStatus.REQUESTED}
                             </span>
                           </div>
                           <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 truncate">
@@ -568,6 +587,7 @@ export const DonationScreen: React.FC<DonationScreenProps> = ({
                         </div>
                       </div>
 
+                      {/* Provider Pickup Info */}
                       <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800 space-y-1.5 text-xs text-zinc-600 dark:text-zinc-400">
                         <div className="flex items-start gap-1.5 text-zinc-800 dark:text-zinc-200">
                           <MapPin className="w-3.5 h-3.5 text-sky-700 dark:text-sky-400 shrink-0 mt-0.5" />
@@ -580,17 +600,13 @@ export const DonationScreen: React.FC<DonationScreenProps> = ({
                         </div>
                         {donation.contactPhone && (
                           <div className="flex items-center gap-1.5">
-                            <Phone className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400 shrink-0" />
+                            <Phone className="w-3.5 h-3.5 text-sky-700 dark:text-sky-400 shrink-0" />
                             <span className="font-semibold text-zinc-600 dark:text-zinc-400">
-                              Contact:
+                              Your Contact:
                             </span>
-                            <a
-                              href={`tel:${donation.contactPhone}`}
-                              onClick={(e) => e.stopPropagation()}
-                              className="font-semibold text-emerald-700 dark:text-emerald-400 hover:underline tabular-nums"
-                            >
+                            <span className="tabular-nums font-medium text-zinc-800 dark:text-zinc-200">
                               {donation.contactPhone}
-                            </a>
+                            </span>
                           </div>
                         )}
                         {donation.notes && (
@@ -598,42 +614,94 @@ export const DonationScreen: React.FC<DonationScreenProps> = ({
                             {donation.notes}
                           </p>
                         )}
-                        {donation.status === DonationOfferStatus.CLAIMED && donation.ashramName && (
-                          <div className="text-emerald-700 dark:text-emerald-400 font-medium">
-                            Claimed by {donation.ashramName} — awaiting handover
-                          </div>
-                        )}
                       </div>
+
+                      {/* Acceptor Details Box (Shown to Provider Once Accepted) */}
+                      {isAccepted && (
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          className="p-3 rounded-xl bg-emerald-50/85 dark:bg-emerald-950/45 border border-emerald-200/90 dark:border-emerald-800/80 space-y-1.5 text-xs"
+                        >
+                          <div className="flex items-center gap-1.5 font-display font-bold text-emerald-900 dark:text-emerald-200">
+                            <UserCheck className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
+                            <span>Acceptor Details</span>
+                          </div>
+                          <div className="flex items-center gap-1.5 text-emerald-950 dark:text-emerald-100">
+                            <Building2 className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400 shrink-0" />
+                            <span className="font-semibold truncate">
+                              {donation.ashramName || 'Acceptor'}
+                              {donation.acceptorContactName &&
+                              donation.acceptorContactName !== donation.ashramName
+                                ? ` (${donation.acceptorContactName})`
+                                : ''}
+                            </span>
+                          </div>
+                          {donation.acceptorPhone && (
+                            <div className="flex items-center gap-1.5">
+                              <Phone className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400 shrink-0" />
+                              <a
+                                href={`tel:${donation.acceptorPhone}`}
+                                className="font-semibold text-emerald-800 dark:text-emerald-300 hover:underline tabular-nums"
+                              >
+                                {donation.acceptorPhone}
+                              </a>
+                            </div>
+                          )}
+                          {donation.acceptorLocation && (
+                            <div className="flex items-start gap-1.5 text-emerald-900/90 dark:text-emerald-200/90">
+                              <MapPin className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400 shrink-0 mt-0.5" />
+                              <span className="break-words">{donation.acceptorLocation}</span>
+                            </div>
+                          )}
+                          {donation.acceptorNotes && (
+                            <p className="text-emerald-900/80 dark:text-emerald-300/90 italic">
+                              Note: {donation.acceptorNotes}
+                            </p>
+                          )}
+                        </div>
+                      )}
                     </div>
 
-                    <div className="px-4 py-3 bg-zinc-50/75 dark:bg-zinc-950/50 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-end gap-2">
-                      {donation.status === DonationOfferStatus.AVAILABLE && (
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() =>
-                            void runDonationAction(donation.id, () => onCancelDonation(donation))
-                          }
-                          className="min-h-[38px] px-3 py-1.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 text-xs font-semibold whitespace-nowrap hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
-                        >
-                          Cancel Request
-                        </button>
+                    <div className="px-4 py-3 bg-zinc-50/75 dark:bg-zinc-950/50 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between gap-2">
+                      {!isAccepted ? (
+                        <>
+                          <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-amber-800 dark:text-amber-300">
+                            <Clock className="w-3.5 h-3.5 shrink-0" />
+                            Waiting for acceptor...
+                          </span>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() =>
+                              void runDonationAction(donation.id, () => onCancelDonation(donation))
+                            }
+                            className="min-h-[38px] px-3 py-1.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 text-xs font-semibold whitespace-nowrap hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+                          >
+                            Cancel Request
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <span className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-300">
+                            Ready for handover
+                          </span>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() =>
+                              void runDonationAction(donation.id, () => onMarkDonated(donation))
+                            }
+                            className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500 disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+                          >
+                            {isBusy ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                            )}
+                            Mark as Picked Up
+                          </button>
+                        </>
                       )}
-                      <button
-                        type="button"
-                        disabled={isBusy}
-                        onClick={() =>
-                          void runDonationAction(donation.id, () => onMarkDonated(donation))
-                        }
-                        className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500 disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
-                      >
-                        {isBusy ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        ) : (
-                          <CheckCircle2 className="w-3.5 h-3.5" />
-                        )}
-                        Mark as Donated
-                      </button>
                     </div>
                   </article>
                 );
@@ -695,7 +763,7 @@ export const DonationScreen: React.FC<DonationScreenProps> = ({
                           </h3>
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-50 dark:bg-sky-950/60 text-sky-800 dark:text-sky-300 text-[11px] font-semibold whitespace-nowrap shrink-0">
                             <CheckCircle2 className="w-3 h-3" />
-                            {DonationTrackingStatus.DONATED}
+                            Picked Up
                           </span>
                         </div>
                         <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 truncate">
@@ -714,19 +782,35 @@ export const DonationScreen: React.FC<DonationScreenProps> = ({
                       </div>
                     </div>
 
-                    <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800 space-y-1 text-xs">
+                    <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800 space-y-1.5 text-xs">
+                      {donation.ashramName && (
+                        <div className="flex items-center justify-between gap-2 text-emerald-800 dark:text-emerald-300 font-semibold">
+                          <span className="inline-flex items-center gap-1.5 truncate">
+                            <UserCheck className="w-3.5 h-3.5 shrink-0" />
+                            <span className="truncate">
+                              Picked up by {donation.ashramName}
+                              {donation.acceptorPhone ? ` · ${donation.acceptorPhone}` : ''}
+                            </span>
+                          </span>
+                          <span className="text-zinc-500 dark:text-zinc-400 font-normal whitespace-nowrap shrink-0">
+                            {formatRelativeTimestamp(donation.updatedAt)}
+                          </span>
+                        </div>
+                      )}
                       <div className="flex items-start justify-between gap-2">
                         <span className="inline-flex items-start gap-1.5 text-zinc-700 dark:text-zinc-300 min-w-0">
                           <MapPin className="w-3.5 h-3.5 text-sky-700 dark:text-sky-400 shrink-0 mt-0.5" />
                           <span className="truncate">{donation.pickupLocation}</span>
                         </span>
-                        <span className="text-zinc-500 dark:text-zinc-400 whitespace-nowrap shrink-0">
-                          {formatRelativeTimestamp(donation.updatedAt)}
-                        </span>
+                        {!donation.ashramName && (
+                          <span className="text-zinc-500 dark:text-zinc-400 whitespace-nowrap shrink-0">
+                            {formatRelativeTimestamp(donation.updatedAt)}
+                          </span>
+                        )}
                       </div>
                       {donation.contactPhone && (
                         <div className="flex items-center gap-1.5 text-zinc-600 dark:text-zinc-400">
-                          <Phone className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400 shrink-0" />
+                          <Phone className="w-3.5 h-3.5 text-sky-700 dark:text-sky-400 shrink-0" />
                           <span className="tabular-nums font-medium">{donation.contactPhone}</span>
                         </div>
                       )}

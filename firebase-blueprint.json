@@ -366,6 +366,26 @@
           "type": "string",
           "maxLength": 120
         },
+        "acceptorContactName": {
+          "type": "string",
+          "description": "Contact person name of the accepting organization or individual",
+          "maxLength": 120
+        },
+        "acceptorPhone": {
+          "type": "string",
+          "description": "Mandatory contact phone number of the acceptor",
+          "maxLength": 32
+        },
+        "acceptorLocation": {
+          "type": "string",
+          "description": "Address or location of the acceptor",
+          "maxLength": 160
+        },
+        "acceptorNotes": {
+          "type": "string",
+          "description": "Optional pickup ETA or note from the acceptor",
+          "maxLength": 300
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"

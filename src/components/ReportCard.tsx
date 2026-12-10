@@ -157,12 +157,13 @@ export function getDonationStatusText(donation?: DonationOffer): string | null {
   const pickupText = donation.pickupLocation ? `Pickup: ${donation.pickupLocation}` : '';
 
   if (donation.status === DonationOfferStatus.PICKED_UP) {
-    return pickupText
-      ? `${DonationTrackingStatus.DONATED} · ${pickupText}`
-      : DonationTrackingStatus.DONATED;
+    if (donation.ashramName) {
+      return `Picked Up by ${donation.ashramName}`;
+    }
+    return pickupText ? `Picked Up · ${pickupText}` : 'Picked Up';
   }
   if (donation.status === DonationOfferStatus.CLAIMED && donation.ashramName) {
-    return `${DonationTrackingStatus.REQUESTED} · Claimed by ${donation.ashramName}`;
+    return `Accepted by ${donation.ashramName}${donation.acceptorPhone ? ` · ${donation.acceptorPhone}` : ''}`;
   }
   return pickupText
     ? `${DonationTrackingStatus.REQUESTED} · ${pickupText}`

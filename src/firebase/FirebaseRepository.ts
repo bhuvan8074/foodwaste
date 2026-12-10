@@ -78,6 +78,14 @@ export interface DonationRequestDetails {
   notes: string;
 }
 
+export interface AcceptorClaimDetails {
+  acceptorName: string;
+  contactPerson: string;
+  phone: string;
+  location: string;
+  notes?: string;
+}
+
 export interface UploadedPhotoResult {
   url: string;
   hash: string;
@@ -765,6 +773,10 @@ function mapDonationOfferDoc(id: string, data: Record<string, unknown>): Donatio
     status,
     ashramId: String(data.ashramId || ''),
     ashramName: String(data.ashramName || ''),
+    acceptorContactName: String(data.acceptorContactName || ''),
+    acceptorPhone: String(data.acceptorPhone || ''),
+    acceptorLocation: String(data.acceptorLocation || ''),
+    acceptorNotes: String(data.acceptorNotes || ''),
     createdAt: timestampToMs(data.createdAt),
     updatedAt: timestampToMs(data.updatedAt),
   };
@@ -1172,6 +1184,10 @@ export async function publishDonationFromReport(
       status: DonationOfferStatus.AVAILABLE,
       ashramId: '',
       ashramName: '',
+      acceptorContactName: '',
+      acceptorPhone: '',
+      acceptorLocation: '',
+      acceptorNotes: '',
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -1205,15 +1221,16 @@ export async function markDonationCompletedByProviderInCloud(
   providerUid: string,
   donation: DonationOffer
 ): Promise<void> {
+  // Provider can mark as Picked Up only after an acceptor has accepted/claimed the donation
   if (
     donation.providerId !== providerUid ||
-    donation.status === DonationOfferStatus.PICKED_UP ||
-    donation.status === DonationOfferStatus.CANCELLED
+    donation.status !== DonationOfferStatus.CLAIMED
   ) {
     return;
   }
   const donationPath = `donations/${donation.id}`;
   const notifId = `doncomp_${donation.id}`;
+  const acceptorLabel = donation.ashramName || donation.acceptorContactName || 'Acceptor';
 
   try {
     const batch = writeBatch(db);
@@ -1233,14 +1250,30 @@ export async function markDonationCompletedByProviderInCloud(
     batch.set(doc(db, 'users', providerUid, 'notifications', notifId), {
       userId: providerUid,
       type: NotificationType.IMPACT_MILESTONE,
-      title: clampString(`Food donated: ${donation.foodName}`, 140),
+      title: clampString(`Marked picked up: ${donation.foodName}`, 140),
       message: clampString(
-        `${donation.foodName} was marked as Donated (Pickup: ${donation.pickupLocation}${donation.contactPhone ? ` · Contact: ${donation.contactPhone}` : ''}).`,
+        `${donation.foodName} was handed over and marked Picked Up by ${acceptorLabel}${donation.acceptorPhone ? ` (${donation.acceptorPhone})` : ''}.`,
         500
       ),
       read: false,
       createdAt: serverTimestamp(),
     });
+
+    if (donation.ashramId && VALID_ID_REGEX.test(donation.ashramId)) {
+      batch.set(doc(db, 'users', donation.ashramId, 'notifications', `doncomp_${donation.id}_acc`), {
+        userId: donation.ashramId,
+        senderId: providerUid,
+        donationId: donation.id,
+        type: NotificationType.IMPACT_MILESTONE,
+        title: clampString(`Pickup confirmed: ${donation.foodName}`, 140),
+        message: clampString(
+          `${donation.providerName} marked ${donation.foodName} as Picked Up. Thank you for collecting the donation!`,
+          500
+        ),
+        read: false,
+        createdAt: serverTimestamp(),
+      });
+    }
 
     await batch.commit();
   } catch (error) {
@@ -1250,14 +1283,31 @@ export async function markDonationCompletedByProviderInCloud(
 
 export async function claimDonationInCloud(
   ashramUser: User,
-  donation: DonationOffer
+  donation: DonationOffer,
+  details?: AcceptorClaimDetails
 ): Promise<void> {
   if (donation.status !== DonationOfferStatus.AVAILABLE) return;
   const donationPath = `donations/${donation.id}`;
-  const ashramDisplayName = clampString(
-    ashramUser.organizationName || ashramUser.name || 'Registered Ashram',
+  const acceptorDisplayName = clampString(
+    details?.acceptorName || ashramUser.organizationName || ashramUser.name || 'Acceptor',
     120
   );
+  const acceptorContactName = clampString(
+    details?.contactPerson || ashramUser.name || acceptorDisplayName,
+    120
+  );
+  const rawPhone = details?.phone ?? ashramUser.phone ?? '';
+  const phoneCheck = validateContactPhone(rawPhone);
+  if (!phoneCheck.valid) {
+    throw new Error(phoneCheck.error || 'Please provide a valid contact number.');
+  }
+  const acceptorPhone = clampString(rawPhone, 32);
+  const acceptorLocation = clampString(details?.location || ashramUser.location || '', 160);
+  if (!acceptorLocation) {
+    throw new Error('Please provide your address or location.');
+  }
+  const acceptorNotes = clampString(details?.notes || '', 300);
+
   const providerNotifId = `donclaim_${donation.id}_provider`;
   const ashramNotifId = `donclaim_${donation.id}_ashram`;
   const itemSummary = describeFoodItemForNotification(donation);
@@ -1267,7 +1317,11 @@ export async function claimDonationInCloud(
     batch.update(doc(db, 'donations', donation.id), {
       status: DonationOfferStatus.CLAIMED,
       ashramId: ashramUser.id,
-      ashramName: ashramDisplayName,
+      ashramName: acceptorDisplayName,
+      acceptorContactName,
+      acceptorPhone,
+      acceptorLocation,
+      acceptorNotes,
       updatedAt: serverTimestamp(),
     });
 
@@ -1276,9 +1330,9 @@ export async function claimDonationInCloud(
       senderId: ashramUser.id,
       donationId: donation.id,
       type: NotificationType.DONATION_RECORDED,
-      title: clampString(`${ashramDisplayName} claimed your donation`, 140),
+      title: clampString(`Donation accepted by ${acceptorDisplayName}`, 140),
       message: clampString(
-        `${ashramDisplayName} accepted ${itemSummary} for pickup from ${donation.pickupLocation}.`,
+        `${acceptorDisplayName}${acceptorContactName && acceptorContactName !== acceptorDisplayName ? ` (${acceptorContactName})` : ''} accepted ${itemSummary}. Contact: ${acceptorPhone} · Location: ${acceptorLocation}. You can mark it Picked Up once handed over.`,
         500
       ),
       read: false,
@@ -1288,9 +1342,9 @@ export async function claimDonationInCloud(
     batch.set(doc(db, 'users', ashramUser.id, 'notifications', ashramNotifId), {
       userId: ashramUser.id,
       type: NotificationType.DONATION_RECORDED,
-      title: clampString(`Pickup claimed: ${donation.foodName}`, 140),
+      title: clampString(`Pickup accepted: ${donation.foodName}`, 140),
       message: clampString(
-        `You claimed ${itemSummary} from ${donation.providerName} at ${donation.pickupLocation}.`,
+        `You accepted ${itemSummary} from ${donation.providerName}. Pickup Address: ${donation.pickupLocation}${donation.contactPhone ? ` · Contact: ${donation.contactPhone}` : ''}.`,
         500
       ),
       read: false,
@@ -1310,7 +1364,7 @@ export async function markDonationPickedUpInCloud(
   if (donation.status !== DonationOfferStatus.CLAIMED || donation.ashramId !== ashramUser.id) return;
   const donationPath = `donations/${donation.id}`;
   const ashramDisplayName = clampString(
-    ashramUser.organizationName || ashramUser.name || 'Registered Ashram',
+    donation.ashramName || ashramUser.organizationName || ashramUser.name || 'Acceptor',
     120
   );
   const providerNotifId = `donpick_${donation.id}_provider`;
@@ -1371,6 +1425,10 @@ export async function releaseDonationClaimInCloud(
       status: DonationOfferStatus.AVAILABLE,
       ashramId: '',
       ashramName: '',
+      acceptorContactName: '',
+      acceptorPhone: '',
+      acceptorLocation: '',
+      acceptorNotes: '',
       updatedAt: serverTimestamp(),
     });
 
@@ -1379,7 +1437,7 @@ export async function releaseDonationClaimInCloud(
       type: NotificationType.REMINDER,
       title: clampString(`Pickup released: ${donation.foodName}`, 140),
       message: clampString(
-        `${itemSummary} was returned to the Available pool for other Ashrams.`,
+        `${itemSummary} was returned to the Available pool.`,
         500
       ),
       read: false,

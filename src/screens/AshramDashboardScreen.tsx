@@ -34,6 +34,8 @@ import {
 } from '../data/repository';
 import { DashboardCard } from '../components/DashboardCard';
 import { getCategoryIcon } from '../components/ReportCard';
+import { AcceptDonationModal } from '../components/AcceptDonationModal';
+import type { AcceptorClaimDetails } from '../firebase/FirebaseRepository';
 
 interface AshramDashboardScreenProps {
   user: User;
@@ -43,7 +45,7 @@ interface AshramDashboardScreenProps {
   displayUnit: 'kg' | 'lbs';
   onSwitchMode: (next: 'available' | 'pickups') => void;
   onOpenProfile: () => void;
-  onClaimDonation: (donation: DonationOffer) => Promise<void>;
+  onClaimDonation: (donation: DonationOffer, details: AcceptorClaimDetails) => Promise<void>;
   onMarkPickedUp: (donation: DonationOffer) => Promise<void>;
   onReleaseDonation: (donation: DonationOffer) => Promise<void>;
 }
@@ -66,6 +68,7 @@ export const AshramDashboardScreen: React.FC<AshramDashboardScreenProps> = ({
   const [termFilter, setTermFilter] = useState<'all' | FoodTerm>('all');
   const [categoryFilter, setCategoryFilter] = useState<'All' | FoodCategory>('All');
   const [busyDonationId, setBusyDonationId] = useState<string | null>(null);
+  const [claimingDonation, setClaimingDonation] = useState<DonationOffer | null>(null);
   const [avatarFailed, setAvatarFailed] = useState(false);
 
   const ashramTitle = user.organizationName || user.name;
@@ -462,7 +465,7 @@ export const AshramDashboardScreen: React.FC<AshramDashboardScreenProps> = ({
                     <button
                       type="button"
                       disabled={isBusy}
-                      onClick={() => void runAction(donation.id, () => onClaimDonation(donation))}
+                      onClick={() => setClaimingDonation(donation)}
                       className="w-full min-h-[44px] px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500 disabled:opacity-60 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 whitespace-nowrap transition-colors"
                     >
                       {isBusy ? (
@@ -520,6 +523,15 @@ export const AshramDashboardScreen: React.FC<AshramDashboardScreenProps> = ({
           })}
         </div>
       )}
+
+      <AcceptDonationModal
+        donation={claimingDonation}
+        acceptorUser={user}
+        onClose={() => setClaimingDonation(null)}
+        onConfirm={(donation, details) =>
+          runAction(donation.id, () => onClaimDonation(donation, details))
+        }
+      />
     </div>
   );
 };

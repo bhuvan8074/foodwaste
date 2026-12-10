@@ -281,6 +281,10 @@ service cloud.firestore {
           'status',
           'ashramId',
           'ashramName',
+          'acceptorContactName',
+          'acceptorPhone',
+          'acceptorLocation',
+          'acceptorNotes',
           'createdAt',
           'updatedAt'
         ])
@@ -306,6 +310,10 @@ service cloud.firestore {
         && data.status is string && data.status in ['Available', 'Claimed', 'Picked Up', 'Cancelled']
         && isOptionalId(data.ashramId)
         && data.ashramName is string && data.ashramName.size() <= 120
+        && (!('acceptorContactName' in data) || (data.acceptorContactName is string && data.acceptorContactName.size() <= 120))
+        && (!('acceptorPhone' in data) || (data.acceptorPhone is string && data.acceptorPhone.size() <= 32))
+        && (!('acceptorLocation' in data) || (data.acceptorLocation is string && data.acceptorLocation.size() <= 160))
+        && (!('acceptorNotes' in data) || (data.acceptorNotes is string && data.acceptorNotes.size() <= 300))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -362,8 +370,18 @@ service cloud.firestore {
         && data.type in ['donation_recorded', 'impact_milestone']
         && data.read == false
         && existsAfter(/databases/$(database)/documents/donations/$(data.donationId))
-        && getAfter(/databases/$(database)/documents/donations/$(data.donationId)).data.ashramId == request.auth.uid
-        && getAfter(/databases/$(database)/documents/donations/$(data.donationId)).data.providerId == recipientId;
+        && (
+          (
+            getAfter(/databases/$(database)/documents/donations/$(data.donationId)).data.ashramId == request.auth.uid
+            && getAfter(/databases/$(database)/documents/donations/$(data.donationId)).data.providerId == recipientId
+          )
+          ||
+          (
+            getAfter(/databases/$(database)/documents/donations/$(data.donationId)).data.providerId == request.auth.uid
+            && getAfter(/databases/$(database)/documents/donations/$(data.donationId)).data.ashramId == recipientId
+            && getAfter(/databases/$(database)/documents/donations/$(data.donationId)).data.ashramId != ''
+          )
+        );
     }
 
     // =========================================================================
@@ -393,6 +411,10 @@ service cloud.firestore {
         && incoming().status == 'Available'
         && incoming().ashramId == ''
         && incoming().ashramName == ''
+        && (!('acceptorContactName' in incoming()) || incoming().acceptorContactName == '')
+        && (!('acceptorPhone' in incoming()) || incoming().acceptorPhone == '')
+        && (!('acceptorLocation' in incoming()) || incoming().acceptorLocation == '')
+        && (!('acceptorNotes' in incoming()) || incoming().acceptorNotes == '')
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && parentUserExists(request.auth.uid)
@@ -408,7 +430,7 @@ service cloud.firestore {
         && existing().status != 'Picked Up'
         && existing().status != 'Cancelled'
         && (
-          // Action 1 (Ashram): Claim an Available donation
+          // Action 1 (Ashram): Claim an Available donation with mandatory acceptor contact & location
           (
             isAshram()
             && existing().providerId != request.auth.uid
@@ -416,7 +438,20 @@ service cloud.firestore {
             && incoming().status == 'Claimed'
             && incoming().ashramId == request.auth.uid
             && incoming().ashramName.size() >= 1
-            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'ashramId', 'ashramName', 'updatedAt'])
+            && 'acceptorPhone' in incoming()
+            && incoming().acceptorPhone.size() >= 7
+            && 'acceptorLocation' in incoming()
+            && incoming().acceptorLocation.size() >= 1
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status',
+              'ashramId',
+              'ashramName',
+              'acceptorContactName',
+              'acceptorPhone',
+              'acceptorLocation',
+              'acceptorNotes',
+              'updatedAt'
+            ])
           )
           ||
           // Action 2 (Claiming Ashram): Mark Claimed donation as Picked Up
@@ -436,7 +471,20 @@ service cloud.firestore {
             && incoming().status == 'Available'
             && incoming().ashramId == ''
             && incoming().ashramName == ''
-            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'ashramId', 'ashramName', 'updatedAt'])
+            && (!('acceptorContactName' in incoming()) || incoming().acceptorContactName == '')
+            && (!('acceptorPhone' in incoming()) || incoming().acceptorPhone == '')
+            && (!('acceptorLocation' in incoming()) || incoming().acceptorLocation == '')
+            && (!('acceptorNotes' in incoming()) || incoming().acceptorNotes == '')
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status',
+              'ashramId',
+              'ashramName',
+              'acceptorContactName',
+              'acceptorPhone',
+              'acceptorLocation',
+              'acceptorNotes',
+              'updatedAt'
+            ])
           )
           ||
           // Action 4 (Provider): Cancel an unclaimed Available donation
@@ -447,10 +495,11 @@ service cloud.firestore {
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
           )
           ||
-          // Action 5 (Provider): Confirm handover / Mark donation as Donated (Picked Up)
+          // Action 5 (Provider): Confirm handover / Mark accepted donation as Picked Up
           (
             existing().providerId == request.auth.uid
-            && existing().status in ['Available', 'Claimed']
+            && existing().status == 'Claimed'
+            && existing().ashramId != ''
             && incoming().status == 'Picked Up'
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
           )
