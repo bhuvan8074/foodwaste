@@ -313,6 +313,18 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidDonationUpdate(data) {
+      return data.status is string
+        && data.status in ['Available', 'Claimed', 'Picked Up', 'Cancelled']
+        && isOptionalId(data.ashramId)
+        && data.ashramName is string && data.ashramName.size() <= 120
+        && (!('acceptorContactName' in data) || (data.acceptorContactName is string && data.acceptorContactName.size() <= 120))
+        && (!('acceptorPhone' in data) || (data.acceptorPhone is string && data.acceptorPhone.size() <= 32))
+        && (!('acceptorLocation' in data) || (data.acceptorLocation is string && data.acceptorLocation.size() <= 160))
+        && (!('acceptorNotes' in data) || (data.acceptorNotes is string && data.acceptorNotes.size() <= 300))
+        && data.updatedAt is timestamp;
+    }
+
     function isValidNotification(data, userId) {
       return data.keys().hasAll([
           'userId',
@@ -365,17 +377,17 @@ service cloud.firestore {
         && isValidId(data.donationId)
         && data.type in ['donation_recorded', 'impact_milestone']
         && data.read == false
-        && exists(donationPath)
+        && existsAfter(donationPath)
         && (
           (
-            get(donationPath).data.ashramId == request.auth.uid
-            && get(donationPath).data.providerId == recipientId
+            getAfter(donationPath).data.ashramId == request.auth.uid
+            && getAfter(donationPath).data.providerId == recipientId
           )
           ||
           (
-            get(donationPath).data.providerId == request.auth.uid
-            && get(donationPath).data.ashramId == recipientId
-            && get(donationPath).data.ashramId != ''
+            getAfter(donationPath).data.providerId == request.auth.uid
+            && getAfter(donationPath).data.ashramId == recipientId
+            && getAfter(donationPath).data.ashramId != ''
           )
         );
     }
@@ -423,15 +435,15 @@ service cloud.firestore {
 
       allow update: if isSignedIn()
         && isValidId(donationId)
-        && isValidDonationOffer(incoming())
+        && isValidDonationUpdate(incoming())
         && incoming().providerId == existing().providerId
         && (!('reportId' in existing()) || ('reportId' in incoming() && incoming().reportId == existing().reportId))
-        && incoming().createdAt == existing().createdAt
+        && (!('createdAt' in existing()) || ('createdAt' in incoming() && incoming().createdAt == existing().createdAt))
         && incoming().updatedAt == request.time
         && existing().status != 'Picked Up'
         && existing().status != 'Cancelled'
         && (
-          // Action 1 (Ashram): Claim an Available donation with mandatory acceptor contact & location
+          // Action 1 (Ashram): Claim an Available donation with acceptor details
           (
             isAshram()
             && existing().providerId != request.auth.uid
@@ -439,10 +451,6 @@ service cloud.firestore {
             && incoming().status == 'Claimed'
             && incoming().ashramId == request.auth.uid
             && incoming().ashramName.size() >= 1
-            && 'acceptorPhone' in incoming()
-            && incoming().acceptorPhone.size() >= 7
-            && 'acceptorLocation' in incoming()
-            && incoming().acceptorLocation.size() >= 1
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'status',
               'ashramId',
