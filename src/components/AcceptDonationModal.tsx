@@ -54,11 +54,14 @@ export const AcceptDonationModal: React.FC<AcceptDonationModalProps> = ({
     setPhoneError('');
     setLocationError('');
     setGeneralError('');
-  }, [donation, acceptorUser]);
+    // Only reset form fields when opening a different donation
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [donation?.id]);
 
   if (!donation) return null;
 
   const isShortTerm = donation.foodTerm === FoodTerm.SHORT_TERM;
+  const isOwnDonation = donation.providerId === acceptorUser.id;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -66,6 +69,11 @@ export const AcceptDonationModal: React.FC<AcceptDonationModalProps> = ({
     setPhoneError('');
     setLocationError('');
     setGeneralError('');
+
+    if (isOwnDonation) {
+      setGeneralError('You cannot accept a donation posted by your own account.');
+      return;
+    }
 
     let hasError = false;
     const trimmedName = acceptorName.trim();
@@ -119,11 +127,11 @@ export const AcceptDonationModal: React.FC<AcceptDonationModalProps> = ({
         className="w-full sm:max-w-md max-h-[90vh] bg-white dark:bg-zinc-900 rounded-t-3xl sm:rounded-3xl flex flex-col overflow-hidden shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="pt-3 pb-1 flex justify-center sm:hidden">
+        <div className="pt-3 pb-1 flex justify-center sm:hidden shrink-0">
           <div className="w-10 h-1.5 rounded-full bg-zinc-300 dark:bg-zinc-700" />
         </div>
 
-        <div className="flex items-center justify-between px-5 py-3 border-b border-zinc-100 dark:border-zinc-800">
+        <div className="flex items-center justify-between px-5 py-3 border-b border-zinc-100 dark:border-zinc-800 shrink-0">
           <div className="flex items-center gap-2 min-w-0">
             <HeartHandshake className="w-5 h-5 text-emerald-700 dark:text-emerald-400 shrink-0" />
             <h2
@@ -143,7 +151,12 @@ export const AcceptDonationModal: React.FC<AcceptDonationModalProps> = ({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} noValidate className="overflow-y-auto p-5 space-y-4 pb-8">
+        <form
+          id="accept-donation-form"
+          onSubmit={handleSubmit}
+          noValidate
+          className="flex-1 min-h-0 overflow-y-auto p-5 space-y-4"
+        >
           {/* Donation Summary */}
           <div className="p-3.5 rounded-2xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200/80 dark:border-zinc-800 space-y-1.5">
             <div className="flex items-center justify-between gap-2">
@@ -163,7 +176,10 @@ export const AcceptDonationModal: React.FC<AcceptDonationModalProps> = ({
                 : ''}
             </p>
             <p className="text-xs text-zinc-600 dark:text-zinc-400">
-              Pickup: <span className="font-medium text-zinc-800 dark:text-zinc-200">{donation.pickupLocation}</span>
+              Pickup:{' '}
+              <span className="font-medium text-zinc-800 dark:text-zinc-200">
+                {donation.pickupLocation}
+              </span>
             </p>
           </div>
 
@@ -327,9 +343,12 @@ export const AcceptDonationModal: React.FC<AcceptDonationModalProps> = ({
             Your acceptor details will be sent to the provider right away so they can coordinate
             handover and mark the donation as Picked Up.
           </p>
+        </form>
 
+        <div className="px-5 py-3.5 border-t border-zinc-100 dark:border-zinc-800 bg-white dark:bg-zinc-900 shrink-0 pb-safe">
           <button
             type="submit"
+            form="accept-donation-form"
             disabled={isSubmitting}
             className="w-full min-h-[48px] rounded-xl bg-emerald-700 hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500 disabled:opacity-60 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 whitespace-nowrap transition-colors"
           >
@@ -340,7 +359,7 @@ export const AcceptDonationModal: React.FC<AcceptDonationModalProps> = ({
             )}
             <span>{isSubmitting ? 'Confirming...' : 'Confirm & Accept Donation'}</span>
           </button>
-        </form>
+        </div>
       </div>
     </div>
   );

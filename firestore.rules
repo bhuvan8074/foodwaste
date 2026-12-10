@@ -90,7 +90,7 @@ service cloud.firestore {
     }
 
     function isValidDestinationType(val) {
-      return val is string && val in ['Ashram', 'Orphanage', 'Charitable Organization'];
+      return val is string && val in ['', 'Ashram', 'Orphanage', 'Charitable Organization'];
     }
 
     // =========================================================================
@@ -240,18 +240,11 @@ service cloud.firestore {
       return data.keys().hasAll([
           'providerId',
           'providerName',
-          'contactPhone',
-          'reportId',
           'foodName',
           'category',
-          'foodTerm',
           'quantity',
           'unit',
-          'mfgDate',
-          'expiryDate',
           'pickupLocation',
-          'notes',
-          'imageUrl',
           'status',
           'ashramId',
           'ashramName',
@@ -266,6 +259,7 @@ service cloud.firestore {
           'foodName',
           'category',
           'foodTerm',
+          'foodType',
           'preparedTime',
           'preparedDate',
           'expiresAtMs',
@@ -290,23 +284,24 @@ service cloud.firestore {
         ])
         && isValidId(data.providerId)
         && data.providerName is string && data.providerName.size() >= 1 && data.providerName.size() <= 120
-        && data.contactPhone is string && data.contactPhone.size() <= 32
-        && isValidId(data.reportId)
+        && (!('contactPhone' in data) || (data.contactPhone is string && data.contactPhone.size() <= 32))
+        && (!('reportId' in data) || isOptionalId(data.reportId))
         && data.foodName is string && data.foodName.size() >= 1 && data.foodName.size() <= 120
         && isValidFoodCategory(data.category)
-        && data.foodTerm is string && data.foodTerm in ['short_term', 'long_term']
+        && (!('foodTerm' in data) || (data.foodTerm is string && data.foodTerm in ['short_term', 'long_term']))
+        && (!('foodType' in data) || (data.foodType is string && data.foodType.size() <= 40))
         && (!('preparedTime' in data) || isValidPreparedTime(data.preparedTime))
         && (!('preparedDate' in data) || isOptionalDate(data.preparedDate))
         && (!('expiresAtMs' in data) || (data.expiresAtMs is number && data.expiresAtMs >= 0))
         && data.quantity is number && data.quantity >= 0 && data.quantity <= 100000
         && isValidUnit(data.unit)
-        && isOptionalDate(data.mfgDate)
-        && isOptionalDate(data.expiryDate)
+        && (!('mfgDate' in data) || isOptionalDate(data.mfgDate))
+        && (!('expiryDate' in data) || isOptionalDate(data.expiryDate))
         && (!('destinationType' in data) || isValidDestinationType(data.destinationType))
         && (!('destinationName' in data) || (data.destinationName is string && data.destinationName.size() <= 120))
-        && data.pickupLocation is string && data.pickupLocation.size() >= 1 && data.pickupLocation.size() <= 120
-        && data.notes is string && data.notes.size() <= 500
-        && isValidImageString(data.imageUrl)
+        && data.pickupLocation is string && data.pickupLocation.size() >= 1 && data.pickupLocation.size() <= 200
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 500))
+        && (!('imageUrl' in data) || isValidImageString(data.imageUrl))
         && data.status is string && data.status in ['Available', 'Claimed', 'Picked Up', 'Cancelled']
         && isOptionalId(data.ashramId)
         && data.ashramName is string && data.ashramName.size() <= 120
@@ -362,6 +357,7 @@ service cloud.firestore {
     }
 
     function isAuthorizedDonationNotification(data, recipientId) {
+      let donationPath = /databases/$(database)/documents/donations/$(data.donationId);
       return isSignedIn()
         && 'senderId' in data
         && data.senderId == request.auth.uid
@@ -369,17 +365,17 @@ service cloud.firestore {
         && isValidId(data.donationId)
         && data.type in ['donation_recorded', 'impact_milestone']
         && data.read == false
-        && existsAfter(/databases/$(database)/documents/donations/$(data.donationId))
+        && exists(donationPath)
         && (
           (
-            getAfter(/databases/$(database)/documents/donations/$(data.donationId)).data.ashramId == request.auth.uid
-            && getAfter(/databases/$(database)/documents/donations/$(data.donationId)).data.providerId == recipientId
+            get(donationPath).data.ashramId == request.auth.uid
+            && get(donationPath).data.providerId == recipientId
           )
           ||
           (
-            getAfter(/databases/$(database)/documents/donations/$(data.donationId)).data.providerId == request.auth.uid
-            && getAfter(/databases/$(database)/documents/donations/$(data.donationId)).data.ashramId == recipientId
-            && getAfter(/databases/$(database)/documents/donations/$(data.donationId)).data.ashramId != ''
+            get(donationPath).data.providerId == request.auth.uid
+            && get(donationPath).data.ashramId == recipientId
+            && get(donationPath).data.ashramId != ''
           )
         );
     }
@@ -407,7 +403,12 @@ service cloud.firestore {
         && isValidId(donationId)
         && isValidDonationOffer(incoming())
         && incoming().providerId == request.auth.uid
+        && 'contactPhone' in incoming()
         && incoming().contactPhone.size() >= 7
+        && 'reportId' in incoming()
+        && isValidId(incoming().reportId)
+        && 'foodTerm' in incoming()
+        && incoming().pickupLocation.size() <= 120
         && incoming().status == 'Available'
         && incoming().ashramId == ''
         && incoming().ashramName == ''
@@ -424,7 +425,7 @@ service cloud.firestore {
         && isValidId(donationId)
         && isValidDonationOffer(incoming())
         && incoming().providerId == existing().providerId
-        && incoming().reportId == existing().reportId
+        && (!('reportId' in existing()) || ('reportId' in incoming() && incoming().reportId == existing().reportId))
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && existing().status != 'Picked Up'

@@ -576,7 +576,17 @@ export default function App() {
       await claimDonationInCloud(currentUser, donation, details);
       setToastMessage(`Accepted ${donation.foodName} — your details were sent to the provider`);
     } catch (err) {
-      setFatalError(err instanceof Error ? err : new Error(String(err)));
+      let readable =
+        err instanceof Error ? err.message : 'Could not accept donation. Please try again.';
+      try {
+        const parsed = JSON.parse(readable) as { error?: string };
+        if (parsed?.error) {
+          readable = parsed.error;
+        }
+      } catch {
+        // Already plain text
+      }
+      throw new Error(readable);
     }
   };
 

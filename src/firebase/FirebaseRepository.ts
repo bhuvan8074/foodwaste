@@ -1229,7 +1229,8 @@ export async function markDonationCompletedByProviderInCloud(
     return;
   }
   const donationPath = `donations/${donation.id}`;
-  const notifId = `doncomp_${donation.id}`;
+  const ts = Date.now();
+  const notifId = `doncomp_${donation.id}_${ts}_p`;
   const acceptorLabel = donation.ashramName || donation.acceptorContactName || 'Acceptor';
 
   try {
@@ -1259,25 +1260,33 @@ export async function markDonationCompletedByProviderInCloud(
       createdAt: serverTimestamp(),
     });
 
-    if (donation.ashramId && VALID_ID_REGEX.test(donation.ashramId)) {
-      batch.set(doc(db, 'users', donation.ashramId, 'notifications', `doncomp_${donation.id}_acc`), {
-        userId: donation.ashramId,
-        senderId: providerUid,
-        donationId: donation.id,
-        type: NotificationType.IMPACT_MILESTONE,
-        title: clampString(`Pickup confirmed: ${donation.foodName}`, 140),
-        message: clampString(
-          `${donation.providerName} marked ${donation.foodName} as Picked Up. Thank you for collecting the donation!`,
-          500
-        ),
-        read: false,
-        createdAt: serverTimestamp(),
-      });
-    }
-
     await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, donationPath);
+  }
+
+  // Send confirmation notification to the claiming acceptor without blocking handover completion
+  if (donation.ashramId && VALID_ID_REGEX.test(donation.ashramId)) {
+    try {
+      await setDoc(
+        doc(db, 'users', donation.ashramId, 'notifications', `doncomp_${donation.id}_${ts}_a`),
+        {
+          userId: donation.ashramId,
+          senderId: providerUid,
+          donationId: donation.id,
+          type: NotificationType.IMPACT_MILESTONE,
+          title: clampString(`Pickup confirmed: ${donation.foodName}`, 140),
+          message: clampString(
+            `${donation.providerName} marked ${donation.foodName} as Picked Up. Thank you for collecting the donation!`,
+            500
+          ),
+          read: false,
+          createdAt: serverTimestamp(),
+        }
+      );
+    } catch (notifErr) {
+      console.warn('Could not deliver pickup confirmation notification to acceptor:', notifErr);
+    }
   }
 }
 
@@ -1286,7 +1295,13 @@ export async function claimDonationInCloud(
   donation: DonationOffer,
   details?: AcceptorClaimDetails
 ): Promise<void> {
-  if (donation.status !== DonationOfferStatus.AVAILABLE) return;
+  if (donation.status !== DonationOfferStatus.AVAILABLE) {
+    throw new Error('This donation is no longer available.');
+  }
+  if (donation.providerId === ashramUser.id) {
+    throw new Error('You cannot accept a donation posted by your own account.');
+  }
+
   const donationPath = `donations/${donation.id}`;
   const acceptorDisplayName = clampString(
     details?.acceptorName || ashramUser.organizationName || ashramUser.name || 'Acceptor',
@@ -1308,13 +1323,14 @@ export async function claimDonationInCloud(
   }
   const acceptorNotes = clampString(details?.notes || '', 300);
 
-  const providerNotifId = `donclaim_${donation.id}_provider`;
-  const ashramNotifId = `donclaim_${donation.id}_ashram`;
+  const ts = Date.now();
+  const providerNotifId = `donclaim_${donation.id}_${ts}_p`;
+  const ashramNotifId = `donclaim_${donation.id}_${ts}_a`;
   const itemSummary = describeFoodItemForNotification(donation);
 
+  // Step 1: Commit the donation acceptance & acceptor details first
   try {
-    const batch = writeBatch(db);
-    batch.update(doc(db, 'donations', donation.id), {
+    await updateDoc(doc(db, 'donations', donation.id), {
       status: DonationOfferStatus.CLAIMED,
       ashramId: ashramUser.id,
       ashramName: acceptorDisplayName,
@@ -1324,8 +1340,13 @@ export async function claimDonationInCloud(
       acceptorNotes,
       updatedAt: serverTimestamp(),
     });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, donationPath);
+  }
 
-    batch.set(doc(db, 'users', donation.providerId, 'notifications', providerNotifId), {
+  // Step 2: Deliver real-time notifications to both provider and acceptor (non-blocking)
+  try {
+    await setDoc(doc(db, 'users', donation.providerId, 'notifications', providerNotifId), {
       userId: donation.providerId,
       senderId: ashramUser.id,
       donationId: donation.id,
@@ -1338,8 +1359,12 @@ export async function claimDonationInCloud(
       read: false,
       createdAt: serverTimestamp(),
     });
+  } catch (notifErr) {
+    console.warn('Could not deliver acceptance notification to provider:', notifErr);
+  }
 
-    batch.set(doc(db, 'users', ashramUser.id, 'notifications', ashramNotifId), {
+  try {
+    await setDoc(doc(db, 'users', ashramUser.id, 'notifications', ashramNotifId), {
       userId: ashramUser.id,
       type: NotificationType.DONATION_RECORDED,
       title: clampString(`Pickup accepted: ${donation.foodName}`, 140),
@@ -1350,10 +1375,8 @@ export async function claimDonationInCloud(
       read: false,
       createdAt: serverTimestamp(),
     });
-
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, donationPath);
+  } catch (notifErr) {
+    console.warn('Could not save local pickup notification for acceptor:', notifErr);
   }
 }
 
@@ -1367,18 +1390,22 @@ export async function markDonationPickedUpInCloud(
     donation.ashramName || ashramUser.organizationName || ashramUser.name || 'Acceptor',
     120
   );
-  const providerNotifId = `donpick_${donation.id}_provider`;
-  const ashramNotifId = `donpick_${donation.id}_ashram`;
+  const ts = Date.now();
+  const providerNotifId = `donpick_${donation.id}_${ts}_p`;
+  const ashramNotifId = `donpick_${donation.id}_${ts}_a`;
   const itemSummary = describeFoodItemForNotification(donation);
 
   try {
-    const batch = writeBatch(db);
-    batch.update(doc(db, 'donations', donation.id), {
+    await updateDoc(doc(db, 'donations', donation.id), {
       status: DonationOfferStatus.PICKED_UP,
       updatedAt: serverTimestamp(),
     });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, donationPath);
+  }
 
-    batch.set(doc(db, 'users', donation.providerId, 'notifications', providerNotifId), {
+  try {
+    await setDoc(doc(db, 'users', donation.providerId, 'notifications', providerNotifId), {
       userId: donation.providerId,
       senderId: ashramUser.id,
       donationId: donation.id,
@@ -1391,8 +1418,12 @@ export async function markDonationPickedUpInCloud(
       read: false,
       createdAt: serverTimestamp(),
     });
+  } catch (notifErr) {
+    console.warn('Could not deliver pickup notification to provider:', notifErr);
+  }
 
-    batch.set(doc(db, 'users', ashramUser.id, 'notifications', ashramNotifId), {
+  try {
+    await setDoc(doc(db, 'users', ashramUser.id, 'notifications', ashramNotifId), {
       userId: ashramUser.id,
       type: NotificationType.IMPACT_MILESTONE,
       title: clampString(`Pickup completed: ${donation.foodName}`, 140),
@@ -1403,10 +1434,8 @@ export async function markDonationPickedUpInCloud(
       read: false,
       createdAt: serverTimestamp(),
     });
-
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, donationPath);
+  } catch (notifErr) {
+    console.warn('Could not save pickup completion notification for acceptor:', notifErr);
   }
 }
 
